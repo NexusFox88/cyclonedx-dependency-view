@@ -1,0 +1,78 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "Bookshop",
+      "bom-ref": "app",
+      "version": "4.0"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "checkout",
+      "bom-ref": "checkout",
+      "version": "1.2"
+    },
+    {
+      "type": "library",
+      "name": "catalog",
+      "bom-ref": "catalog",
+      "version": "1.2"
+    },
+    {
+      "type": "library",
+      "name": "tax",
+      "bom-ref": "tax-v1",
+      "version": "1.2"
+    },
+    {
+      "type": "library",
+      "name": "tax",
+      "bom-ref": "tax-v2",
+      "version": "2.6"
+    },
+    {
+      "type": "library",
+      "name": "currency",
+      "bom-ref": "currency",
+      "version": "1.2"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "app",
+      "dependsOn": [
+        "checkout",
+        "catalog"
+      ]
+    },
+    {
+      "ref": "checkout",
+      "dependsOn": [
+        "tax-v1"
+      ]
+    },
+    {
+      "ref": "catalog",
+      "dependsOn": [
+        "tax-v2"
+      ]
+    },
+    {
+      "ref": "tax-v1",
+      "dependsOn": [
+        "currency"
+      ]
+    },
+    {
+      "ref": "tax-v2",
+      "dependsOn": [
+        "currency"
+      ]
+    }
+  ]
+}

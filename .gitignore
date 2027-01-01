@@ -1,0 +1,8 @@
+/reports/
+/fixtures/
+/build/
+/.ort/
+__pycache__/
+*.pyc
+.ruff_cache/
+.DS_Store

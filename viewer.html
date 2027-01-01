@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'"
+  />
+  <title>Dependency map · CycloneDX</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f8faf9;
+      color: #14363f;
+      margin: auto;
+      max-width: 1530px;
+      font: 15px/1.5 system-ui;
+      padding: 2vw;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(290px, 30%);
+      gap: 1.7em;
+    }
+    h1 {
+      font-size: clamp(23px, 2vw, 31px);
+      letter-spacing: -0.03em;
+      line-height: 1.2;
+      margin: 0;
+    }
+    header,
+    nav {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    header {
+      margin: 8px 0 20px;
+    }
+    nav {
+      justify-content: start;
+      gap: 5px;
+    }
+    figure,
+    aside {
+      min-width: 0;
+      margin: 0;
+    }
+    figure {
+      background: white;
+      border: 1px solid #d6e1db;
+      overflow: auto;
+      height: clamp(480px, 79vh, 1100px);
+      display: grid;
+      align-items: center;
+    }
+    svg {
+      max-width: none;
+      display: block;
+      margin: auto;
+    }
+    [data-part-id] {
+      cursor: pointer;
+    }
+    [data-part-id]:hover rect,
+    [data-part-id]:focus-visible rect,
+    .picked rect {
+      stroke: #bc5423;
+      stroke-width: 4;
+    }
+    [data-part-id] text {
+      pointer-events: none;
+    }
+    .dim {
+      opacity: 0.4;
+    }
+    aside {
+      padding-top: 4px;
+      overflow-wrap: anywhere;
+    }
+    h2 {
+      font-size: 16px;
+      margin: 1.2em 0 0.3em;
+    }
+    h3 {
+      font-size: 21px;
+      line-height: 1.3;
+      margin: 1em 0 0.4em;
+    }
+    p,
+    small {
+      color: #546973;
+      font-size: 14px;
+      margin: 6px 0;
+    }
+    button,
+    select {
+      background: white;
+      border: 1px solid #c1d3cb;
+      border-radius: 3px;
+      color: #14363f;
+      font: inherit;
+      padding: 7px 13px;
+      cursor: pointer;
+      max-width: 100%;
+    }
+    button:hover,
+    select:hover {
+      border-color: #267661;
+      background: #eaf7ee;
+    }
+    select {
+      display: block;
+      width: 100%;
+      margin-top: 0.4em;
+    }
+    aside button {
+      width: 100%;
+      border: 0;
+      background: none;
+      border-top: 1px solid #d6e1db;
+      text-align: left;
+      padding: 8px 0;
+      border-radius: 0;
+    }
+    code {
+      font-size: 13px;
+    }
+
+    #detail button {
+      min-height: 44px;
+    }
+
+    :focus-visible {
+      outline: 2px solid #ad5915;
+      outline-offset: 2px;
+    }
+    @media screen and (prefers-color-scheme: dark) {
+      body {
+        background: #14242a;
+        color: #f7fafa;
+      }
+      p,
+      small {
+        color: #c0cfcf;
+      }
+      button,
+      select {
+        background: #20353c;
+        border-color: #48636a;
+        color: #f7fafa;
+      }
+      button:hover,
+      select:hover {
+        background: #284a46;
+        border-color: #60b6a9;
+      }
+      :focus-visible {
+        outline-color: #ffad65;
+      }
+      figure {
+        background: #fdfefd;
+      }
+      [data-part-id]:focus-visible {
+        outline-color: #af4e26;
+      }
+    }
+    @media (max-width: 780px) {
+      body {
+        padding: 14px;
+      }
+      main {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      figure {
+        height: clamp(280px, 39vh, 388px);
+      }
+      header {
+        margin-bottom: 10px;
+      }
+      aside {
+        display: flex;
+        flex-direction: column;
+      }
+
+      select,
+      nav button {
+        min-height: 44px;
+        font-size: 16px;
+      }
+      #detail h2 {
+        margin-top: 14px;
+      }
+      #detail button {
+        font-size: 15px;
+      }
+      h3 {
+        margin-top: 8px;
+      }
+    }
+    .short-label {
+      display: none;
+    }
+    @media screen {
+      .overview [data-part-id] text:not(.short-label),
+      .overview > text {
+        display: none;
+      }
+      .overview [data-part-id] .short-label {
+        display: block;
+        font-weight: 650;
+      }
+      .overview [data-part-id] rect {
+        stroke-width: 3;
+      }
+      .overview [data-part-id].picked rect,
+      .overview [data-part-id]:hover rect {
+        stroke-width: 7;
+      }
+    }
+    @media print {
+      body {
+        padding: 0;
+        background: #fff;
+      }
+      nav,
+      aside,
+      header p {
+        display: none;
+      }
+      main {
+        display: block;
+      }
+      figure {
+        height: auto;
+        border: 0;
+      }
+      @page {
+        size: A4;
+        margin: 12mm;
+      }
+      figure {
+        overflow: visible;
+      }
+      svg {
+        max-height: 244mm;
+        width: 98% !important;
+        height: auto !important;
+      }
+      .dim {
+        opacity: 1;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <h1>Dependency map</h1>
+      <p id="summary"></p>
+    </div>
+    <nav>
+      <button id="less" aria-label="Zoom out">−</button
+      ><button id="more" aria-label="Zoom in">+</button
+      ><button id="fit">Fit</button><button id="clear">Clear selection</button>
+    </nav>
+  </header>
+  <main>
+    <figure tabindex="0" aria-label="Scrollable dependency graph">
+      DIAGRAM_SVG
+    </figure>
+    <aside>
+      <label>Find component<select id="find"></select></label>
+      <section aria-live="polite" id="detail"></section>
+      <p>
+        Arrows follow <code>dependsOn</code>. An unlinked component has no
+        recorded relationship in this file.
+      </p>
+    </aside>
+  </main>
+  <script type="application/json">
+    BOM_JSON
+  </script>
+  <script>
+    const { nodes, edges } = JSON.parse(
+      document.querySelector("script").textContent,
+    );
+    const by = (s) => document.getElementById(s),
+      svg = document.querySelector("svg"),
+      box = document.querySelector("figure"),
+      pick = by("find");
+    const model = new Map(nodes.map((n) => [n.ref, n])),
+      parts = [...svg.querySelectorAll("[data-part-id]")],
+      links = [...svg.querySelectorAll("[data-from]")];
+    const fmt = (n) =>
+      n.id.toUpperCase() +
+      " · " +
+      n.name +
+      (n.version ? " @ " + n.version : "");
+    const lookup = new Map(nodes.map((n) => [n.id, n]));
+    const related = new Set(edges.flat());
+    by("summary").textContent =
+      "CycloneDX   /   " +
+      nodes.length +
+      " nodes · " +
+      edges.length +
+      " direct links · " +
+      (nodes.length - related.size) +
+      " unlinked";
+    pick.add(new Option("All components", ""));
+    for (const n of nodes) pick.add(new Option(fmt(n), n.id));
+    function add(tag, text) {
+      const n = document.createElement(tag);
+      n.textContent = text;
+      by("detail").append(n);
+      return n;
+    }
+    function neighbors(title, items) {
+      add("h2", title + " · " + items.length);
+      for (const ref of items) {
+        const n = model.get(ref);
+        add("button", fmt(n)).onclick = () => {
+          choose(n.id);
+          pick.focus({ preventScroll: true });
+        };
+      }
+    }
+    let active = "",
+      zoom = 1;
+    function choose(id) {
+      active = pick.value = id;
+      const n = lookup.get(id),
+        hits = new Set([id]);
+      by("detail").replaceChildren();
+      if (n) {
+        add("h3", n.name + (n.version ? " @ " + n.version : ""));
+        if (!related.has(n.ref)) add("p", "No recorded dependency links.");
+        add("code", n.ref);
+        const inputs = edges.filter(([a, b]) => b === n.ref).map((e) => e[0]);
+        const deps = edges.filter(([a, b]) => a === n.ref).map((e) => e[1]);
+        neighbors("Required by", inputs);
+        neighbors("Depends on", deps);
+        for (const ref of inputs.concat(deps)) hits.add(model.get(ref).id);
+      } else {
+        add("h3", "Trace a dependency");
+        add(
+          "p",
+          "Choose a package on the map to see its immediate callers and dependencies.",
+        );
+        const linked = nodes.filter((n) => related.has(n.ref));
+        const root = linked.find((n) => n.root);
+        if (root) {
+          neighbors("Root", [root.ref]);
+        }
+        const rest = linked.filter((n) => n !== root);
+        if (rest.length)
+          neighbors(
+            "Components",
+            rest.map((n) => n.ref),
+          );
+        neighbors(
+          "Unlinked",
+          nodes.filter((n) => !related.has(n.ref)).map((n) => n.ref),
+        );
+      }
+      parts.forEach((g) => {
+        const key = g.dataset.partId;
+        g.classList.toggle("dim", !!id && !hits.has(key));
+        g.classList.toggle("picked", key === id);
+        g.setAttribute("aria-pressed", String(id === key));
+      });
+      links.forEach((e) => {
+        const on = !id || [e.dataset.from, e.dataset.to].includes(id);
+        e.classList.toggle("dim", !on);
+        if (on) e.parentNode.insertBefore(e, parts[0]);
+      });
+      if (
+        id &&
+        window.matchMedia("(max-width: 780px)").matches &&
+        by("detail").getBoundingClientRect().top < 0
+      )
+        pick.scrollIntoView({ block: "start" });
+      if (zoom > 1 && id)
+        svg
+          .querySelector(".picked")
+          .scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    for (const g of parts) {
+      const id = g.dataset.partId;
+      g.setAttribute("tabindex", 0);
+      g.setAttribute("role", "button");
+      const tile = g.querySelector("rect");
+      const short = g.querySelector("text").cloneNode(false);
+      short.setAttribute("class", "short-label");
+      short.setAttribute(
+        "x",
+        Number(tile.getAttribute("x")) + Number(tile.getAttribute("width")) / 2,
+      );
+      short.setAttribute(
+        "y",
+        Number(tile.getAttribute("y")) +
+          Number(tile.getAttribute("height")) / 2,
+      );
+      short.setAttribute("text-anchor", "middle");
+      short.setAttribute("dominant-baseline", "central");
+      short.setAttribute("aria-hidden", "true");
+      const item = lookup.get(id);
+      short.textContent =
+        id.toUpperCase() +
+        (/^[a-zA-Z0-9_-]{1,8}$/.test(item.name)
+          ? " · " + item.name
+          : item.root
+            ? " · Root"
+            : "");
+      g.append(short);
+      g.setAttribute("aria-label", fmt(lookup.get(id)));
+      g.onclick = () => choose(active === id ? "" : id);
+      g.onkeydown = (e) => {
+        if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          g.onclick();
+        }
+      };
+    }
+    function size(z) {
+      zoom = Math.min(10, Math.max(1, z));
+      const b = svg.viewBox.baseVal,
+        fit = Math.min(box.clientWidth / b.width, box.clientHeight / b.height);
+      svg.style.width = Math.floor(b.width * fit * zoom) + "px";
+      svg.style.height = Math.floor(b.height * fit * zoom) + "px";
+      svg.classList.toggle("overview", fit * zoom < 0.63);
+      svg
+        .querySelectorAll(".short-label")
+        .forEach((label) =>
+          label.setAttribute("font-size", Math.min(55, 14 / (fit * zoom))),
+        );
+      by("less").disabled = zoom <= 1;
+      by("more").disabled = zoom >= 10;
+      if (active)
+        svg
+          .querySelector(".picked")
+          .scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    pick.onchange = () => choose(pick.value);
+    by("clear").onclick = () => choose("");
+    by("more").onclick = () => size(zoom * 1.5);
+    by("less").onclick = () => size(zoom / 1.5);
+    by("fit").onclick = () => size(1);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") choose("");
+    });
+    window.onresize = () => size(zoom);
+    size(1);
+    choose("");
+  </script>
+</html>

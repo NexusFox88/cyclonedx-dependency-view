@@ -1,0 +1,39 @@
+name: Check CLI and offline report
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: oss-review-toolkit/ort
+          ref: afd4705a6b1605305193b7268fc863fad00206e6
+          path: .ort
+          persist-credentials: false
+          sparse-checkout: plugins/reporters/cyclonedx/src/funTest/resources
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: go install github.com/NexusFox88/iso-topology/cmd/isotopo@v0.36.0
+      - run: |
+          mkdir fixtures
+          cd .ort/plugins/reporters/cyclonedx/src/funTest/resources
+          for f in cyclonedx-reporter-expected-result{,-different-projects}.json; do
+            cp "$f" "$GITHUB_WORKSPACE/fixtures/ort-$f"
+          done
+      - run: |
+          python -m unittest -v
+          python build.py
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python browser.py
