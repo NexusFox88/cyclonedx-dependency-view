@@ -10,6 +10,7 @@ with ZipFile(out / "cdx-view.pyz", "w") as app:
     for source, target in [
         ("cdx_view.py", "__main__.py"),
         ("viewer.html", "viewer.html"),
+        ("ort_scope.py", "ort_scope.py"),
         ("LICENSE", "LICENSE"),
     ]:
         app.writestr(

@@ -27,11 +27,20 @@ def inspect(browser, folder, width, theme):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert page.locator("svg [data-part-id]").count() == 6
     assert page.locator("[data-from]").count() == 6
-    assert page.locator("aside button").count() == 6
+    assert page.locator("#detail button").count() == 6
     if width == 390:
         assert page.locator(".short-label").first.is_visible()
-        assert page.locator("aside button").first.bounding_box()["height"] >= 44
+        assert page.locator("#detail button").first.bounding_box()["height"] >= 44
     page.locator("[data-part-id=c5]").press("Enter")
+    assert page.locator("#route").inner_text() == "Shortest path 1 of 2"
+    assert "2.6" in page.locator("#steps").inner_text()
+    assert page.locator("[data-from].trace").count() == 3
+    page.locator("#alternate").press("Enter")
+    assert page.locator("#route").inner_text() == "Shortest path 2 of 2"
+    assert "tax @ 1.2" in page.locator("#steps").inner_text()
+    assert page.locator("[data-from=c3][data-to=c5].trace").count() == 1
+    page.locator("#alternate").click()
+    assert "2.6" in page.locator("#steps").inner_text()
     assert page.locator("#detail button").count() == 2
     assert "currency" in page.locator("h3").inner_text()
     page.locator("#detail button").first.click()
@@ -64,6 +73,36 @@ def main():
             for theme in ("light", "dark"):
                 inspect(browser, folder, w, theme)
                 print(w, theme, "OK")
+        source = Path("fixtures/semver.yml").resolve()
+        if source.exists():
+            target = Path(tmp) / "semver"
+            subprocess.run(
+                [
+                    sys.executable,
+                    exe,
+                    source,
+                    target,
+                    "--ort-project",
+                    "Maven:com.vdurmont:semver4j:3.1.0",
+                    "--scope",
+                    "test",
+                ],
+                cwd=tmp,
+                check=True,
+            )
+            page = browser.new_page(
+                offline=True, viewport={"width": 390, "height": 844}
+            )
+            page.goto((target / "index.html").as_uri())
+            page.locator("[data-part-id=c3]").press("Space")
+            assert page.locator("#steps li").all_text_contents() == [
+                "semver4j @ 3.1.0",
+                "junit @ 4.12",
+                "hamcrest-core @ 1.3",
+            ]
+            assert page.locator("#alternate").is_hidden()
+            assert page.locator(".trace").count() == 2
+            page.close()
         browser.close()
 
 

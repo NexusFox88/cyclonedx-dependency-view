@@ -1,4 +1,4 @@
-"""Inspect explicit CycloneDX dependencies. All processing is local."""
+"""Trace CycloneDX dependencies or one project scope in an ORT analyzer result."""
 
 import argparse
 import json
@@ -42,6 +42,14 @@ def array(doc, key):
 def parse(doc):
     if not isinstance(doc, dict) or doc.get("bomFormat") != "CycloneDX":
         raise ValueError("Expected a CycloneDX JSON document")
+    return graph(
+        doc.get("metadata", {}).get("component"),
+        array(doc, "components"),
+        array(doc, "dependencies"),
+    )
+
+
+def graph(root, components, dependencies):
     nodes = {}
 
     def add(c, root=False):
@@ -64,16 +72,15 @@ def parse(doc):
         for child in array(c, "components"):
             add(child)
 
-    root = doc.get("metadata", {}).get("component")
     if root:
         add(root, True)
-    for c in array(doc, "components"):
+    for c in components:
         add(c)
     if not nodes:
         raise ValueError("No components")
     edges = set()
     missing = set()
-    for row in array(doc, "dependencies"):
+    for row in dependencies:
         if (
             not isinstance(row, dict)
             or not isinstance(row.get("ref"), str)
@@ -210,7 +217,7 @@ def scene(nodes, edges, coords, orphans):
     )
 
 
-def render(nodes, edges):
+def render(nodes, edges, scope=None):
     coords, orphans = placement(nodes, edges)
     with tempfile.TemporaryDirectory() as temp:
         out = Path(temp) / "out"
@@ -267,7 +274,10 @@ def render(nodes, edges):
             name = name.split("://", 1)[1]
         name = clipped(name, 37)
         tag = (
-            ("Root  /  " if n["root"] else "") + n["id"].upper() + "    " + n["version"]
+            ((f"{scope}  /  " if scope else "Root  /  ") if n["root"] else "")
+            + n["id"].upper()
+            + "    "
+            + n["version"]
         )
         tag = clipped(tag, 39)
         label(g, x + 16, y + 29, tag, 16, "#ACDED6" if n["root"] else "#476067")
@@ -290,9 +300,22 @@ def render(nodes, edges):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bom", type=Path)
-    parser.add_argument("dest", type=Path)
+    parser.add_argument("dest", type=Path, nargs="?")
+    parser.add_argument(
+        "--list-scopes",
+        action="store_true",
+        help="List ORT project IDs and scopes as JSON without rendering",
+    )
+    parser.add_argument("--ort-project", help="ORT project ID in an analyzer result")
+    parser.add_argument("--scope", help="Exact ORT scope name, e.g. test")
     args = parser.parse_args()
-    if args.dest.exists():
+    if (args.ort_project is None) != (args.scope is None):
+        parser.error("Use --ort-project and --scope together")
+    if args.list_scopes and (args.dest or args.ort_project is not None):
+        parser.error("--list-scopes takes only an ORT input file")
+    if not args.list_scopes and not args.dest:
+        parser.error("Choose a new output directory")
+    if args.dest and args.dest.exists():
         parser.error("Choose a new output directory")
     try:
         write_report(args)
@@ -314,16 +337,30 @@ def main():
 def write_report(args):
     if args.bom.stat().st_size > 8 * 1024 * 1024:
         raise ValueError("Input exceeds 8 MiB")
-    nodes, edges = parse(json.loads(args.bom.read_bytes()))
-    svg = render(nodes, edges)
+    if args.list_scopes:
+        from ort_scope import list_scopes, load_result
+
+        print(json.dumps(list_scopes(load_result(args.bom)), indent=2))
+        return
+    if args.ort_project is None:
+        nodes, edges = parse(json.loads(args.bom.read_bytes()))
+    else:
+        from ort_scope import load_result, scope_graph
+
+        if any(ord(ch) < 32 for ch in args.scope):
+            raise ValueError("Invalid scope name")
+        nodes, edges = graph(
+            *scope_graph(load_result(args.bom), args.ort_project, args.scope)
+        )
+    svg = render(nodes, edges, args.scope)
     if getattr(__loader__, "archive", None):
         with ZipFile(__loader__.archive) as app:
             template = app.read("viewer.html").decode("utf-8")
     else:
         template = Path(__file__).with_name("viewer.html").read_text(encoding="utf-8")
-    data = json.dumps(dict(nodes=list(nodes.values()), edges=edges)).replace(
-        "<", r"\u003c"
-    )
+    data = json.dumps(
+        {"nodes": list(nodes.values()), "edges": edges, "scope": args.scope}
+    ).replace("<", r"\u003c")
     report = re.sub(
         r"BOM_JSON|DIAGRAM_SVG",
         lambda m: data if m.group() == "BOM_JSON" else svg,

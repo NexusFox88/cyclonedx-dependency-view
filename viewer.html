@@ -8,7 +8,7 @@
     http-equiv="Content-Security-Policy"
     content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'"
   />
-  <title>Dependency map · CycloneDX</title>
+  <title>Dependency map</title>
   <style>
     * {
       box-sizing: border-box;
@@ -78,7 +78,10 @@
       pointer-events: none;
     }
     .dim {
-      opacity: 0.4;
+      opacity: 0.3;
+    }
+    [data-part-id].dim {
+      opacity: 0.66;
     }
     aside {
       padding-top: 4px;
@@ -226,6 +229,130 @@
         stroke-width: 7;
       }
     }
+    header > div {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    #chain {
+      margin: 1em 0;
+    }
+    #chain strong {
+      font-size: 14px;
+    }
+    #chain ol {
+      padding: 0;
+      list-style: none;
+      margin: 0.6em 0;
+    }
+    #chain li {
+      display: grid;
+      grid-template-columns: 3em 1fr;
+      gap: 0.55em;
+      align-items: baseline;
+      padding: 3px 0;
+    }
+    #chain li::before {
+      content: attr(data-id);
+      font:
+        600 13px/1.7 ui-monospace,
+        monospace;
+      text-align: center;
+      background: #e2eee9;
+      color: #154c43;
+    }
+    #chain li:last-child::before {
+      color: white;
+      background: #9c411a;
+    }
+    #chain li:last-child {
+      font-weight: 600;
+    }
+    #alternate {
+      width: auto;
+      color: inherit;
+      min-height: 44px;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    #detail h3 {
+      margin-bottom: 0.2em;
+    }
+    #chain:not([hidden]) + #detail h3 {
+      display: none;
+    }
+    #chain:not([hidden]) + #detail code {
+      margin-top: -8px;
+    }
+    #detail button {
+      border-top: 1px solid #a2b5b44a;
+    }
+    #detail h2 {
+      font-size: 15px;
+    }
+    #legend {
+      margin-top: 1.2em;
+    }
+    header p {
+      margin-bottom: 0;
+    }
+    #detail code {
+      display: block;
+      margin-bottom: 14px;
+    }
+    #detail:empty {
+      display: none;
+    }
+    [data-from].trace {
+      stroke-width: 3.8;
+    }
+    @media screen and (prefers-color-scheme: dark) {
+      figure {
+        background: #122027;
+        border-color: #395257;
+      }
+      svg > rect {
+        fill: #122027;
+      }
+      svg > text {
+        fill: #bed2d9;
+      }
+      [data-part-id] rect {
+        fill: #19343b;
+        stroke: #589789;
+      }
+      [data-part-id] text {
+        fill: #edf9f5;
+      }
+      [data-part-id] text:first-of-type {
+        fill: #a9c9c4;
+      }
+      [data-part-id].root rect {
+        fill: #234d53;
+        stroke: #8acac3;
+      }
+      svg > path:not([data-from]) {
+        stroke: #122027;
+      }
+      [data-from] {
+        stroke: #7cd4be;
+      }
+      marker path {
+        fill: #7cd4be;
+      }
+      [data-part-id].picked rect,
+      [data-part-id]:focus-visible rect,
+      [data-part-id]:hover rect {
+        stroke: #ffb37d;
+      }
+      #chain li::before {
+        background: #214946;
+        color: #d5f9ea;
+      }
+      #chain li:last-child::before {
+        background: #ffb37d;
+        color: #23170d;
+      }
+    }
     @media print {
       body {
         padding: 0;
@@ -255,6 +382,7 @@
         width: 98% !important;
         height: auto !important;
       }
+      [data-part-id].dim,
       .dim {
         opacity: 1;
       }
@@ -277,8 +405,15 @@
     </figure>
     <aside>
       <label>Find component<select id="find"></select></label>
+      <section id="chain" hidden>
+        <div aria-live="polite">
+          <strong id="route"></strong>
+          <ol id="steps"></ol>
+        </div>
+        <button id="alternate" hidden>Next shortest path →</button>
+      </section>
       <section aria-live="polite" id="detail"></section>
-      <p>
+      <p id="legend">
         Arrows follow <code>dependsOn</code>. An unlinked component has no
         recorded relationship in this file.
       </p>
@@ -288,7 +423,7 @@
     BOM_JSON
   </script>
   <script>
-    const { nodes, edges } = JSON.parse(
+    const { nodes, edges, scope } = JSON.parse(
       document.querySelector("script").textContent,
     );
     const by = (s) => document.getElementById(s),
@@ -306,13 +441,20 @@
     const lookup = new Map(nodes.map((n) => [n.id, n]));
     const related = new Set(edges.flat());
     by("summary").textContent =
-      "CycloneDX   /   " +
+      (scope ? "ORT · raw scope   /   " : "CycloneDX   /   ") +
       nodes.length +
       " nodes · " +
       edges.length +
-      " direct links · " +
+      " links · " +
       (nodes.length - related.size) +
       " unlinked";
+    const rootNode = nodes.find((n) => n.root);
+    if (scope) {
+      document.title = rootNode.name + " · " + scope + " · ORT dependencies";
+      document.querySelector("h1").textContent = rootNode.name + " / " + scope;
+      by("legend").textContent =
+        "Raw analyzer data for this scope. Repository exclusions and delivery policies are not applied.";
+    }
     pick.add(new Option("All components", ""));
     for (const n of nodes) pick.add(new Option(fmt(n), n.id));
     function add(tag, text) {
@@ -333,25 +475,92 @@
     }
     let active = "",
       zoom = 1;
-    function choose(id) {
+    // Count the shortest routes in breadth-first order. Keep predecessors,
+    // not a list of all paths, even when many branches lead to the same node.
+    const routes = new Map();
+    if (rootNode) {
+      const queue = [rootNode.ref];
+      routes.set(rootNode.ref, { depth: 0, count: 1n, parents: [] });
+      for (const ref of queue) {
+        const source = routes.get(ref);
+        for (const [a, b] of edges) {
+          if (a !== ref) continue;
+          if (!routes.has(b)) {
+            routes.set(b, { depth: source.depth + 1, count: 0n, parents: [] });
+            queue.push(b);
+          }
+          const step = routes.get(b);
+          if (step.depth === source.depth + 1) {
+            step.parents.push(a);
+            step.count += source.count;
+          }
+        }
+      }
+    }
+
+    let rank = 0n;
+    function trace(n) {
+      const route = n && routes.get(n.ref);
+      const visible = !!route && route.depth > 0;
+      by("chain").hidden = !visible;
+      by("alternate").hidden = !visible || route.count === 1n;
+      const steps = by("steps");
+      steps.replaceChildren();
+      if (!visible) return [];
+      by("route").textContent =
+        route.count > 1n
+          ? "Shortest path " + (rank + 1n) + " of " + route.count
+          : route.depth === 1
+            ? "Direct dependency"
+            : "Shortest path · " + route.depth + " hops";
+      const path = [];
+      let k = rank;
+      while (n) {
+        path.unshift(n.id);
+        const li = document.createElement("li");
+        li.dataset.id = n.id.toUpperCase();
+        li.textContent = n.name + (n.version ? " @ " + n.version : "");
+        steps.prepend(li);
+        const parent = routes.get(n.ref).parents.find((ref) => {
+          const count = routes.get(ref).count;
+          if (k < count) return true;
+          k -= count;
+          return false;
+        });
+        n = model.get(parent);
+      }
+      return path;
+    }
+    by("alternate").onclick = () => {
+      const route = routes.get(lookup.get(active).ref);
+      choose(active, (rank + 1n) % route.count);
+    };
+    function choose(id, index = 0n) {
+      rank = index;
       active = pick.value = id;
       const n = lookup.get(id),
-        hits = new Set([id]);
+        path = trace(n),
+        hits = new Set([id, ...path]);
       by("detail").replaceChildren();
       if (n) {
         add("h3", n.name + (n.version ? " @ " + n.version : ""));
         if (!related.has(n.ref)) add("p", "No recorded dependency links.");
+        if (rootNode && !routes.has(n.ref) && related.has(n.ref))
+          add("p", "No recorded path from the root.");
         add("code", n.ref);
         const inputs = edges.filter(([a, b]) => b === n.ref).map((e) => e[0]);
         const deps = edges.filter(([a, b]) => a === n.ref).map((e) => e[1]);
         neighbors("Required by", inputs);
         neighbors("Depends on", deps);
-        for (const ref of inputs.concat(deps)) hits.add(model.get(ref).id);
+        if (!path.length)
+          for (const ref of inputs.concat(deps)) hits.add(model.get(ref).id);
       } else {
         add("h3", "Trace a dependency");
         add(
           "p",
-          "Choose a package on the map to see its immediate callers and dependencies.",
+          rootNode
+            ? "Choose a package to follow a recorded path from the root."
+            : "Choose a package to inspect its immediate dependencies.",
         );
         const linked = nodes.filter((n) => related.has(n.ref));
         const root = linked.find((n) => n.root);
@@ -376,7 +585,11 @@
         g.setAttribute("aria-pressed", String(id === key));
       });
       links.forEach((e) => {
-        const on = !id || [e.dataset.from, e.dataset.to].includes(id);
+        const i = path.indexOf(e.dataset.from);
+        const on = path.length
+          ? i >= 0 && path[i + 1] === e.dataset.to
+          : !id || [e.dataset.from, e.dataset.to].includes(id);
+        e.classList.toggle("trace", !!path.length && on);
         e.classList.toggle("dim", !on);
         if (on) e.parentNode.insertBefore(e, parts[0]);
       });
@@ -411,13 +624,8 @@
       short.setAttribute("dominant-baseline", "central");
       short.setAttribute("aria-hidden", "true");
       const item = lookup.get(id);
-      short.textContent =
-        id.toUpperCase() +
-        (/^[a-zA-Z0-9_-]{1,8}$/.test(item.name)
-          ? " · " + item.name
-          : item.root
-            ? " · Root"
-            : "");
+      g.classList.toggle("root", item.root);
+      short.textContent = id.toUpperCase();
       g.append(short);
       g.setAttribute("aria-label", fmt(lookup.get(id)));
       g.onclick = () => choose(active === id ? "" : id);
@@ -435,11 +643,34 @@
       svg.style.width = Math.floor(b.width * fit * zoom) + "px";
       svg.style.height = Math.floor(b.height * fit * zoom) + "px";
       svg.classList.toggle("overview", fit * zoom < 0.63);
-      svg
-        .querySelectorAll(".short-label")
-        .forEach((label) =>
-          label.setAttribute("font-size", Math.min(55, 14 / (fit * zoom))),
-        );
+      if (svg.classList.contains("overview")) {
+        for (const g of parts) {
+          const label = g.querySelector(".short-label");
+          const item = lookup.get(g.dataset.partId);
+          const room =
+            Number(g.querySelector("rect").getAttribute("width")) - 24;
+          label.setAttribute("font-size", Math.min(55, 13 / (fit * zoom)));
+          const key = item.id.toUpperCase();
+          const name = key + " · " + item.name;
+          label.textContent = item.version ? name + " " + item.version : name;
+          if (label.getComputedTextLength() > room) label.textContent = name;
+          if (label.getComputedTextLength() > room) {
+            const text = Array.from(item.name.slice(0, 100));
+            // Keep both the unique key and a legible hint on narrow screens.
+            let low = 0,
+              high = text.length;
+            while (low < high) {
+              const mid = Math.ceil((low + high) / 2);
+              label.textContent =
+                key + " · " + text.slice(0, mid).join("") + "…";
+              if (label.getComputedTextLength() <= room) low = mid;
+              else high = mid - 1;
+            }
+            label.textContent =
+              low >= 3 ? key + " · " + text.slice(0, low).join("") + "…" : key;
+          }
+        }
+      }
       by("less").disabled = zoom <= 1;
       by("more").disabled = zoom >= 10;
       if (active)

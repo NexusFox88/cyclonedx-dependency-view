@@ -16,7 +16,11 @@ jobs:
           ref: afd4705a6b1605305193b7268fc863fad00206e6
           path: .ort
           persist-credentials: false
-          sparse-checkout: plugins/reporters/cyclonedx/src/funTest/resources
+          sparse-checkout: |
+            plugins/reporters/cyclonedx/src/funTest/resources
+            model/src/test/resources
+            plugins/commands/compare/src/funTest/resources
+            plugins/advisors/vulnerable-code/src/test/resources
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
@@ -27,11 +31,15 @@ jobs:
       - run: go install github.com/NexusFox88/iso-topology/cmd/isotopo@v0.36.0
       - run: |
           mkdir fixtures
+          cp .ort/plugins/commands/compare/src/funTest/resources/semver4j-analyzer-result-linux.yml fixtures/reordered.yml
+          cp .ort/plugins/advisors/vulnerable-code/src/test/resources/ort-analyzer-result.yml fixtures/gradle.yml
+          cp .ort/model/src/test/resources/analyzer-result-with-dependency-graph.yml fixtures/semver.yml
           cd .ort/plugins/reporters/cyclonedx/src/funTest/resources
           for f in cyclonedx-reporter-expected-result{,-different-projects}.json; do
             cp "$f" "$GITHUB_WORKSPACE/fixtures/ort-$f"
           done
       - run: |
+          python -m pip install PyYAML==6.0.3
           python -m unittest -v
           python build.py
           python -m pip install playwright
